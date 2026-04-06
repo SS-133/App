@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>RPG Quest Tracker V3</title>
+    <!-- Load React -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Load Babel so the browser understands your JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+
+<body style="margin: 0; background-color: #0d0d1a; overscroll-behavior: none; overflow-x: hidden;">
+    <div id="error-log"
+        style="display: none; color: red; padding: 20px; font-family: monospace; white-space: pre-wrap; z-index: 99999; position: relative; background: #000;">
+    </div>
+    <script>
+        window.addEventListener('error', function (event) {
+            const log = document.getElementById('error-log');
+            log.style.display = 'block';
+            log.innerText += (event.error ? event.error.stack : event.message) + '\n';
+        });
+    </script>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const TITLES = [
+            { level: 1, name: "Peasant", icon: "🧑‍🌾" },
+            { level: 3, name: "Squire", icon: "🛡️" },
+            { level: 5, name: "Knight", icon: "⚔️" },
+            { level: 8, name: "Paladin", icon: "✨" },
+            { level: 12, name: "Champion", icon: "🏆" },
+            { level: 16, name: "Hero", icon: "🦸" },
+            { level: 20, name: "Legend", icon: "👑" },
+            { level: 25, name: "Mythic", icon: "🐉" },
+        ];
+
+        const AVATARS = [
+            { id: "warrior", level: 1, icon: "🧑‍🌾", name: "Villager" },
+            { id: "squire", level: 3, icon: "🧙", name: "Apprentice Mage" },
+            { id: "knight", level: 5, icon: "🧝", name: "Elven Scout" },
+            { id: "paladin", level: 8, icon: "🧛", name: "Vampiric Lord" },
+            { id: "champion", level: 12, icon: "🧜", name: "Sea Enchantress" },
+            { id: "hero", level: 16, icon: "🦅", name: "Skyborne" },
+            { id: "legend", level: 20, icon: "🐲", name: "Dragon Rider" },
+            { id: "mythic", level: 25, icon: "🌟", name: "Celestial Being" },
+        ];
+
+        const SKILLS = [
+            { id: "scholar", level: 2, cost: 50, name: "Scholar's Tome", icon: "📚", desc: "Gain +10% extra XP from all tasks" },
+            { id: "coinhunter", level: 2, cost: 75, name: "Coin Hunter", icon: "🪙", desc: "Gain +10% extra Coins from all tasks" },
+            { id: "swift", level: 4, cost: 120, name: "Swift Hands", icon: "⚡", desc: "Daily quests give +15 bonus XP" },
+            { id: "weekend", level: 5, cost: 150, name: "Weekend Warrior", icon: "🎉", desc: "Tasks completed on weekends give +25% XP" },
+            { id: "nightowl", level: 5, cost: 150, name: "Night Owl", icon: "🦉", desc: "Tasks completed after 8 PM give +20% XP" },
+            { id: "warrior_spirit", level: 8, cost: 250, name: "Warrior's Spirit", icon: "🔥", desc: "Hard & Epic tasks give +20% XP" },
+            { id: "gold_touch", level: 10, cost: 350, name: "Midas Touch", icon: "✨", desc: "Every 5th task gives double XP AND Coins" },
+            { id: "arcane", level: 12, cost: 500, name: "Arcane Mastery", icon: "🔮", desc: "All XP gains increased by 25%" },
+            { id: "bargain", level: 14, cost: 600, name: "Bargain Hunter", icon: "🤝", desc: "Reduces the coin cost of all future skills by 20%" },
+            { id: "dragon", level: 18, cost: 1000, name: "Dragon's Blessing", icon: "🐉", desc: "XP gains doubled" },
+            { id: "hoarder", level: 20, cost: 1500, name: "Dragon's Hoard", icon: "💰", desc: "Coin gains doubled" },
+            { id: "god", level: 25, cost: 3000, name: "God Mode", icon: "👑", desc: "All XP and Coin gains tripled" }
+        ];
+
+        const CONSUMABLES = [
+            { id: "potion_knowledge", cost: 50, name: "Potion of Knowledge", icon: "🧪", desc: "Doubles the XP of the very next task you complete", buff: "double_xp_next" },
+            { id: "elixir_wealth", cost: 70, name: "Elixir of Wealth", icon: "🏺", desc: "Doubles the Coins of the next task you complete", buff: "double_coins_next" },
+            { id: "time_warp", cost: 150, name: "Time Warp Scroll", icon: "📜", desc: "Lets you instantly complete one task right now", type: "instant", action: "autocomplete" }
+        ];
+
+        const PETS = [
+            { id: "owl", cost: 300, name: "Wisdom Owl", icon: "🦉", desc: "Grants +10% XP globally while active" },
+            { id: "hound", cost: 400, name: "Loyal Hound", icon: "🐕", desc: "+5 Bonus XP to all tasks" },
+            { id: "dragon_pet", cost: 500, name: "Baby Dragon", icon: "🐉", desc: "Quests deal 20% more damage to Bosses" },
+            { id: "sprite", cost: 600, name: "Coin Sprite", icon: "🧚", desc: "Grants +10% Coins globally while active" }
+        ];
+
+        const DIFFICULTIES = [
+            { label: "Easy", xp: 20, color: "#4ade80" },
+            { label: "Medium", xp: 50, color: "#facc15" },
+            { label: "Hard", xp: 100, color: "#f87171" },
+            { label: "Epic", xp: 200, color: "#c084fc" },
+        ];
+
+        const PRESET_DAILY = [
+            { id: "d1", title: "Morning Training", desc: "Exercise or stretch for 10 minutes", xp: 40, icon: "🌅" },
+            { id: "d2", title: "Read the Ancient Tomes", desc: "Read for at least 20 minutes", xp: 35, icon: "📖" },
+            { id: "d3", title: "Drink 8 Goblets of Water", desc: "Stay hydrated, brave adventurer", xp: 25, icon: "💧" },
+            { id: "d4", title: "Complete a Quest", desc: "Finish one item from your quest list", xp: 30, icon: "✅" },
+            { id: "d5", title: "Evening Reflection", desc: "Write 3 things you are grateful for", xp: 35, icon: "🌙" },
+        ];
+
+        const PRESET_WEEKLY = [
+            { id: "w1", title: "Conquer 10 Quests", desc: "Complete 10 tasks this week", xp: 300, icon: "⚔️", target: 10, type: "count" },
+            { id: "w2", title: "The Disciplined Path", desc: "Complete all daily quests 5 days", xp: 500, icon: "🛡️", target: 5, type: "daily_streak" },
+            { id: "w3", title: "Epic Slayer", desc: "Complete 3 Epic difficulty tasks", xp: 400, icon: "🐉", target: 3, type: "epic" },
+            { id: "w4", title: "Weekend Warrior", desc: "Add 5 new quests this week", xp: 200, icon: "📜", target: 5, type: "added" },
+        ];
+
+        const SUBJECT_DATA = {
+            "Computing": {
+                topics: ["Software Design & Development", "Computer Systems", "Database Design & SQL", "Web Design & HTML/CSS", "Data Representation", "Programming Constructs"],
+                actions: ["Write code/pseudocode for", "Review flashcards on", "Do an SQA past paper question on", "Explain aloud the concept of", "Watch a short revision video on", "Summarize key terms for"]
+            },
+            "Engineering": {
+                topics: ["Engineering Contexts", "Electronics & Control", "Microcontrollers", "Mechanisms & Drives", "Pneumatic Systems", "Structures & Forces"],
+                actions: ["Calculate formulas for", "Draw diagrams relating to", "Review notes covering", "Practice past paper problems on", "Summarize key principles of"]
+            },
+            "Chemistry": {
+                topics: ["Rates of Reaction", "Atomic Structure & Bonding", "Acids and Alkalis", "Homologous Series", "Everyday Consumer Products", "Energy from Fuels", "Metals & Plastics", "Fertilisers & Nuclear Chemistry"],
+                actions: ["Memorize equations for", "Write out chemical names/formulas for", "Review the theories behind", "Practice calculations for", "Create a mind map for"]
+            },
+            "Physics": {
+                topics: ["Dynamics & Vectors", "Newton's Laws & Projectiles", "Space Exploration", "Electricity & Ohm's Law", "Specific Heat Capacity", "Gas Laws", "Waves & EM Spectrum", "Nuclear Radiation"],
+                actions: ["Solve 5 problems on", "Derive formulas for", "Review the laws of", "Do a practice paper section on", "Write down definitions for"]
+            },
+            "Biology": {
+                topics: ["Cell Structure & DNA", "Enzymes & Respiration", "Genetic Engineering", "Nervous Control & Reproduction", "Variation & Inheritance", "Ecosystems & Photosynthesis", "Evolution of Species"],
+                actions: ["Draw and label diagrams of", "Create flashcards for", "Summarize the process of", "Review notes on", "Take a quiz on"]
+            },
+            "Business": {
+                topics: ["Understanding Business & Enterprise", "Types of Organisations", "Management of Marketing", "Management of Operations", "Management of People", "Management of Finance"],
+                actions: ["Review an SQA case study on", "Create a summary sheet for", "Explain the pros & cons of", "Practice exam questions for", "Define key terms related to"]
+            },
+            "Maths": {
+                topics: ["Percentages & Fractions", "Algebra & Factorising", "Surds & Indices", "Volume & Pythagoras", "Sine/Cosine Rules", "Trig Equations", "Standard Deviation", "Vectors"],
+                actions: ["Solve practice problems on", "Review the formulas for", "Work through a past paper section on", "Watch a tutorial on", "Test yourself on"]
+            },
+            "English": {
+                topics: ["RUAE Passages", "Scottish Set Text", "Critical Essay Structure", "Creative Writing", "Discursive Writing", "Poetry Analysis", "Close Reading Skills"],
+                actions: ["Write a paragraph on", "Memorize 5 quotes relating to", "Create an essay plan for", "Analyze an SQA past paper example of", "Draft a thesis statement for"]
+            }
+        };
+
+        const STUDY_MODIFIERS = [
+            { text: "for 25 minutes", diff: "Medium", xp: 50 },
+            { text: "for 45 minutes", diff: "Hard", xp: 100 },
+            { text: "using the Pomodoro technique", diff: "Medium", xp: 60 },
+            { text: "without any distractions", diff: "Medium", xp: 60 },
+            { text: "and teach it to an imaginary student", diff: "Hard", xp: 120 },
+            { text: "and complete a full practice paper section", diff: "Epic", xp: 200 },
+            { text: "and make highly visual colorful notes", diff: "Medium", xp: 70 },
+            { text: "using only active recall methods", diff: "Hard", xp: 110 }
+        ];
+
+        function generateAIQuest(forcedSubject = null) {
+            const subs = Object.keys(SUBJECT_DATA);
+            const sub = forcedSubject || subs[Math.floor(Math.random() * subs.length)];
+            const data = SUBJECT_DATA[sub];
+
+            const topic = data.topics[Math.floor(Math.random() * data.topics.length)];
+            const action = data.actions[Math.floor(Math.random() * data.actions.length)];
+            const mod = STUDY_MODIFIERS[Math.floor(Math.random() * STUDY_MODIFIERS.length)];
+
+            let difficulty = mod.diff;
+            if (Math.random() > 0.8 && difficulty === "Medium") difficulty = "Hard";
+            if (Math.random() > 0.9 && difficulty === "Hard") difficulty = "Epic";
+
+            const titles = [`${sub} Mastery`, `The ${sub} Challenge`, `${topic} Expedition`, `Focus on ${sub}`, `Deep Dive: ${topic}`];
+            const title = titles[Math.floor(Math.random() * titles.length)];
+
+            return { title: title, note: `${action} ${topic} ${mod.text}.`, diff: difficulty, subject: sub };
+        }
+
+        function xpForLevel(lvl) { return Math.floor(100 * Math.pow(1.4, lvl - 1)); }
+        function getTitle(lvl) { let t = TITLES[0]; for (const x of TITLES) { if (lvl >= x.level) t = x; } return t; }
+        function getAvatar(id) { return AVATARS.find(a => a.id === id) || AVATARS[0]; }
+
+        function todayKey() { const d = new Date(); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+        function weekKey() {
+            const d = new Date(), jan1 = new Date(d.getFullYear(), 0, 1);
+            return `${d.getFullYear()}-W${Math.ceil(((d - jan1) / 86400000 + jan1.getDay() + 1) / 7)}`;
+        }
+        function timeUntilMidnight() {
+            const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
+            const ms = mid - now; return `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
+        }
+        function timeUntilMonday() {
+            const now = new Date(), days = (8 - now.getDay()) % 7 || 7;
+            const mon = new Date(now); mon.setDate(now.getDate() + days); mon.setHours(0, 0, 0, 0);
+            const ms = mon - now; return `${Math.floor(ms / 86400000)}d ${Math.floor((ms % 86400000) / 3600000)}h`;
+        }
+
+        // ADDED BACK: Dynamic Sound Effects 🎵
+        function playSound(type) {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.connect(g); g.connect(ctx.destination);
+
+            if (type === 'complete') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(440, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1);
+                g.gain.setValueAtTime(0.1, ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
+                osc.start(); osc.stop(ctx.currentTime + 0.2);
+            } else if (type === 'lvlup') {
+                [440, 554, 659, 880].forEach((f, i) => {
+                    const o = ctx.createOscillator(); o.connect(g);
+                    o.frequency.setValueAtTime(f, ctx.currentTime + (i * 0.1));
+                    o.start(ctx.currentTime + (i * 0.1)); o.stop(ctx.currentTime + (i * 0.1) + 0.2);
+                });
+            }
+        }
+
+        function FloatingXP({ amount, isCoin, onDone }) {
+            useEffect(() => { const t = setTimeout(onDone, 1200); return () => clearTimeout(t); }, []);
+            return <div style={{ position: "fixed", top: "40%", left: "50%", transform: `translateX(-50%) ${isCoin ? "translateX(40px) translateY(20px)" : "translateX(-40px)"}`, color: isCoin ? "#fcd34d" : "#facc15", fontSize: isCoin ? "1.6rem" : "2rem", fontFamily: "'Cinzel Decorative',serif", fontWeight: "bold", pointerEvents: "none", zIndex: 9999, animation: "floatUp 1.2s ease-out forwards", textShadow: isCoin ? "0 0 20px #fcd34d,0 0 40px #fbbf24" : "0 0 20px #facc15,0 0 40px #f59e0b" }}>+{amount}{isCoin ? "🪙" : " XP"}</div>;
+        }
+
+        function LevelUpBanner({ level, onDone }) {
+            useEffect(() => { const t = setTimeout(onDone, 2500); return () => clearTimeout(t); }, []);
+            const t = getTitle(level);
+            return (
+                <div style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.85)", zIndex: 10000, flexDirection: "column", gap: "1rem", animation: "fadeInOut 2.5s ease forwards" }}>
+                    <div style={{ fontSize: "4rem" }}>⚔️</div>
+                    <div style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "2.2rem", color: "#facc15", textShadow: "0 0 30px #facc15" }}>LEVEL UP!</div>
+                    <div style={{ fontFamily: "'Cinzel',serif", fontSize: "1.3rem", color: "#e2e8f0" }}>You are now Level {level}!</div>
+                    <div style={{ fontSize: "1.8rem" }}>{t.icon} {t.name}</div>
+                </div>
+            );
+        }
+
+        function QuestBanner({ quest, onDone }) {
+            useEffect(() => { const t = setTimeout(onDone, 2500); return () => clearTimeout(t); }, []);
+            return (
+                <div style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.8)", zIndex: 10000, flexDirection: "column", gap: "0.8rem", animation: "fadeInOut 2.5s ease forwards" }}>
+                    <div style={{ fontSize: "3.5rem" }}>{quest.icon}</div>
+                    <div style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "1.3rem", color: "#60a5fa", textShadow: "0 0 20px #3b82f6" }}>QUEST COMPLETE!</div>
+                    <div style={{ fontFamily: "'Cinzel',serif", fontSize: "1rem", color: "#e2e8f0" }}>{quest.title}</div>
+                    <div style={{ color: "#facc15", fontSize: "1.2rem", fontFamily: "'Cinzel',serif" }}>+{quest.xp} Bonus XP!</div>
+                </div>
+            );
+        }
+
+        const DEF = { tasks: [], completed: [], xp: 0, coins: 0, level: 1, xpInLevel: 0, tasksDone: 0, unlockedAvatars: ["warrior"], selectedAvatar: "warrior", unlockedSkills: [], activeSkills: [], inventory: {}, activeBuff: null, unlockedPets: [], activePet: null, bosses: [], dailyCompleted: {}, dailyFullDays: 0, weeklyProgress: {}, weeklyCompleted: {}, weeklyTasksAdded: 0, weeklyEpicDone: 0, customDailyQuests: [], customWeeklyQuests: [] };
+
+        function App() {
+            const [S, setS] = useState(DEF);
+            const [fps, setFps] = useState([]);
+            const [lvlUp, setLvlUp] = useState(null);
+            const [qBanner, setQBanner] = useState(null);
+            const [tab, setTab] = useState("tasks");
+            const [subTab, setSubTab] = useState("daily");
+            const [newTask, setNewTask] = useState({ title: "", difficulty: "Medium", note: "", subject: "" });
+            const [newBoss, setNewBoss] = useState({ name: "", date: "", subject: "" });
+            const [shopTab, setShopTab] = useState("skills");
+            const [showAdd, setShowAdd] = useState(false);
+            const [showRollSelect, setShowRollSelect] = useState(false);
+            const [rollSubject, setRollSubject] = useState("");
+            const [showCustom, setShowCustom] = useState(false);
+            const [newCQ, setNewCQ] = useState({ title: "", desc: "", xp: 60, type: "daily", target: 5, subject: "" });
+            const [unlockNotif, setUnlockNotif] = useState(null);
+            const [timers, setTimers] = useState({ d: timeUntilMidnight(), w: timeUntilMonday() });
+            const lvlRef = useRef(1), xpRef = useRef(0), sRef = useRef(S);
+            sRef.current = S;
+
+            useEffect(() => {
+                try {
+                    const raw = localStorage.getItem("rpg_v3");
+                    if (raw) {
+                        const d = { ...DEF, ...JSON.parse(raw) };
+                        if (d._dayKey !== todayKey()) { d.dailyCompleted = {}; d._dayKey = todayKey(); }
+                        if (d._weekKey !== weekKey()) { d.weeklyProgress = {}; d.weeklyCompleted = {}; d.weeklyTasksAdded = 0; d.weeklyEpicDone = 0; d._weekKey = weekKey(); }
+                        setS(d); lvlRef.current = d.level; xpRef.current = d.xpInLevel;
+                    }
+                } catch (e) { }
+                const iv = setInterval(() => setTimers({ d: timeUntilMidnight(), w: timeUntilMonday() }), 30000);
+                return () => clearInterval(iv);
+            }, []);
+
+            function persist(ns) { localStorage.setItem("rpg_v3", JSON.stringify({ ...ns, _dayKey: todayKey(), _weekKey: weekKey() })); }
+
+            function grantXp(ns, amount) {
+                let cur = lvlRef.current, xpIn = xpRef.current, total = ns.xp + amount, leveled = false;
+                xpIn += amount;
+                while (xpIn >= xpForLevel(cur)) { xpIn -= xpForLevel(cur); cur++; leveled = true; }
+                lvlRef.current = cur; xpRef.current = xpIn;
+                const ua = [...ns.unlockedAvatars]; let notif = null;
+                AVATARS.forEach(a => { if (cur >= a.level && !ua.includes(a.id)) { ua.push(a.id); notif = { type: "avatar", item: a }; } });
+                if (leveled) {
+                    setLvlUp(cur);
+                    playSound('lvlup'); // Trigger sound
+                }
+                if (notif) { setUnlockNotif(notif); setTimeout(() => setUnlockNotif(null), 3000); }
+                return { ...ns, xp: total, level: cur, xpInLevel: xpIn, unlockedAvatars: ua };
+            }
+
+            function calcRewards(diff, active, done, baseCoins = 0, buff = null, pet = null) {
+                const d = DIFFICULTIES.find(x => x.label === diff) || DIFFICULTIES[1];
+                let bxp = d.xp;
+                let bcoins = baseCoins || Math.max(1, Math.floor(bxp / 5));
+                const isWeekend = new Date().getDay() === 0 || new Date().getDay() === 6;
+                const isNight = new Date().getHours() >= 20;
+
+                if (pet === "owl") bxp = Math.floor(bxp * 1.1);
+                if (pet === "hound") bxp += 5;
+                if (pet === "sprite") bcoins = Math.floor(bcoins * 1.1);
+
+                if (buff === "double_xp_next") bxp *= 2;
+                if (buff === "double_coins_next") bcoins *= 2;
+
+                if (active.includes("scholar")) bxp = Math.floor(bxp * 1.1);
+                if (active.includes("coinhunter")) bcoins = Math.floor(bcoins * 1.1);
+                if (active.includes("weekend") && isWeekend) bxp = Math.floor(bxp * 1.25);
+                if (active.includes("nightowl") && isNight) bxp = Math.floor(bxp * 1.2);
+                if (active.includes("warrior_spirit") && diff === "Hard") bxp = Math.floor(bxp * 1.2);
+                if (active.includes("arcane")) bxp = Math.floor(bxp * 1.25);
+                if (active.includes("dragon")) bxp = Math.floor(bxp * 2);
+                if (active.includes("hoarder")) bcoins = Math.floor(bcoins * 2);
+                if (active.includes("god")) { bxp *= 3; bcoins *= 3; }
+                if (active.includes("gold_touch") && (done + 1) % 5 === 0) { bxp *= 2; bcoins *= 2; }
+                return { xp: bxp, coins: bcoins };
+            }
+
+            function damageBosses(ns, rawXp, questSubject = null) {
+                if (!ns.bosses || ns.bosses.length === 0) return ns;
+                let bcoins = 0, bxp = 0;
+                let dmg = rawXp;
+                if (ns.activePet === "dragon_pet") dmg = Math.floor(dmg * 1.2);
+                const newBosses = ns.bosses.map(b => {
+                    if (b.defeated) return b;
+                    if (b.subject && b.subject !== questSubject) return b; // Skip if boss has weakness and doesn't match quest
+                    const newHp = Math.max(0, b.hp - dmg);
+                    if (newHp === 0) {
+                        bxp += 1000; bcoins += 300;
+                        setTimeout(() => alert(`BOSS DEFEATED! ${b.name} falls! +1000 XP, +300 Coins!`), 500);
+                        return { ...b, hp: 0, defeated: true };
+                    }
+                    return { ...b, hp: newHp };
+                });
+                let unloc = [...(ns.unlockedAvatars || [])];
+                if (bcoins > 0 && !unloc.includes("legend")) { unloc.push("legend"); } // Defeating boss drops Legend avatar!
+                return { ...ns, bosses: newBosses, xpGainedFromBoss: bxp, coinsGainedFromBoss: bcoins, unlockedAvatars: unloc };
+            }
+
+            function showReward(xp, coins) {
+                const id1 = Date.now() + Math.random(), id2 = id1 + 1;
+                setFps(p => [...p, { id: id1, amt: xp, isCoin: false }]);
+                if (coins > 0) setTimeout(() => setFps(p => [...p, { id: id2, amt: coins, isCoin: true }]), 200);
+            }
+
+            function runWeeklyChecks(ns) {
+                const all = [...PRESET_WEEKLY, ...(ns.customWeeklyQuests || [])];
+                all.forEach(q => {
+                    if (ns.weeklyCompleted[q.id]) return;
+                    let done = false;
+                    if (q.type === "count") done = (ns.weeklyProgress[q.id] || 0) >= q.target;
+                    if (q.type === "epic") done = (ns.weeklyEpicDone || 0) >= q.target;
+                    if (q.type === "added") done = (ns.weeklyTasksAdded || 0) >= q.target;
+                    if (q.type === "daily_streak") done = (ns.weeklyProgress[q.id] || 0) >= q.target;
+                    if (q.type === "custom_weekly") done = (ns.weeklyProgress[q.id] || 0) >= (q.target || 1);
+                    if (done) {
+                        let bcoins = Math.max(1, Math.floor(q.xp / 5));
+                        if (ns.activeSkills.includes("hoarder")) bcoins *= 2;
+                        if (ns.activeSkills.includes("coinhunter")) bcoins = Math.floor(bcoins * 1.1);
+                        if (ns.activeSkills.includes("god")) bcoins *= 3;
+                        ns.coins = (ns.coins || 0) + bcoins;
+                        ns = grantXp(ns, q.xp);
+                        ns.weeklyCompleted = { ...ns.weeklyCompleted, [q.id]: true };
+                        showReward(q.xp, bcoins);
+                        setQBanner(q);
+                        playSound('complete');
+                    }
+                });
+                return ns;
+            }
+
+            function completeTask(id) {
+                playSound('complete');
+                setS(prev => {
+                    const task = prev.tasks.find(t => t.id === id); if (!task) return prev;
+                    const r = calcRewards(task.difficulty, prev.activeSkills, prev.tasksDone, 0, prev.activeBuff, prev.activePet);
+                    const newDone = prev.tasksDone + 1;
+                    const epicDone = task.difficulty === "Epic" ? (prev.weeklyEpicDone || 0) + 1 : (prev.weeklyEpicDone || 0);
+
+                    let ns = damageBosses(prev, r.xp, task.subject || null);
+                    const totalXp = r.xp + (ns.xpGainedFromBoss || 0);
+                    const totalCoins = r.coins + (ns.coinsGainedFromBoss || 0);
+                    delete ns.xpGainedFromBoss; delete ns.coinsGainedFromBoss;
+
+                    showReward(totalXp, totalCoins);
+                    ns = grantXp({
+                        ...ns, activeBuff: null,
+                        tasks: ns.tasks.filter(t => t.id !== id), completed: [{ ...task, completedAt: Date.now(), xpGained: totalXp }, ...ns.completed],
+                        tasksDone: newDone, weeklyEpicDone: epicDone, coins: (ns.coins || 0) + totalCoins,
+                        weeklyProgress: { ...ns.weeklyProgress, w1: (ns.weeklyProgress.w1 || 0) + 1 }
+                    }, totalXp);
+                    ns = runWeeklyChecks(ns);
+                    persist(ns); return ns;
+                });
+            }
+
+            function completeDaily(qid, qxp) {
+                playSound('complete');
+                setS(prev => {
+                    if (prev.dailyCompleted[qid]) return prev;
+                    const r = calcRewards("Medium", prev.activeSkills, 1, Math.max(1, Math.floor(qxp / 5)), prev.activeBuff, prev.activePet);
+                    let gain = qxp + r.xp - 50; // Base xp logic adjustment
+                    if (prev.activeSkills.includes("swift")) gain += 15;
+                    let bcoins = r.coins;
+
+                    const customQ = prev.customDailyQuests?.find(q => q.id === qid);
+                    let ns = damageBosses(prev, gain, customQ ? customQ.subject : null);
+                    const totalXp = gain + (ns.xpGainedFromBoss || 0);
+                    const totalCoins = bcoins + (ns.coinsGainedFromBoss || 0);
+                    delete ns.xpGainedFromBoss; delete ns.coinsGainedFromBoss;
+
+                    showReward(totalXp, totalCoins);
+                    const dc = { ...ns.dailyCompleted, [qid]: true };
+                    const allD = [...PRESET_DAILY, ...(ns.customDailyQuests || [])];
+                    const allDone = allD.every(q => dc[q.id]);
+                    ns = grantXp({
+                        ...ns, activeBuff: null,
+                        dailyCompleted: dc, tasksDone: ns.tasksDone + 1, coins: (ns.coins || 0) + totalCoins,
+                        weeklyProgress: { ...ns.weeklyProgress, w1: (ns.weeklyProgress.w1 || 0) + 1 }
+                    }, totalXp);
+                    if (allDone) { ns.weeklyProgress = { ...ns.weeklyProgress, w2: (ns.weeklyProgress.w2 || 0) + 1 }; }
+                    ns = runWeeklyChecks(ns); persist(ns); return ns;
+                });
+            }
+
+            function incrementCustomWeekly(qid, qxp, target) {
+                setS(prev => {
+                    if (prev.weeklyCompleted[qid]) return prev;
+                    const newProg = (prev.weeklyProgress[qid] || 0) + 1;
+                    let ns = { ...prev, weeklyProgress: { ...prev.weeklyProgress, [qid]: newProg } };
+                    if (newProg >= target) {
+                        playSound('complete');
+                        const r = calcRewards("Medium", prev.activeSkills, 1, Math.max(1, Math.floor(qxp / 5)), prev.activeBuff, prev.activePet);
+                        let gain = qxp + r.xp - 50;
+
+                        const customQ = prev.customWeeklyQuests?.find(q => q.id === qid);
+                        ns = damageBosses(ns, gain, customQ ? customQ.subject : null);
+                        const totalXp = gain + (ns.xpGainedFromBoss || 0);
+                        const totalCoins = r.coins + (ns.coinsGainedFromBoss || 0);
+                        delete ns.xpGainedFromBoss; delete ns.coinsGainedFromBoss;
+
+                        showReward(totalXp, totalCoins);
+                        ns.coins = (ns.coins || 0) + totalCoins;
+                        ns.activeBuff = null;
+                        ns = grantXp(ns, totalXp);
+                        ns.weeklyCompleted = { ...ns.weeklyCompleted, [qid]: true };
+                        const q = ns.customWeeklyQuests.find(q => q.id === qid);
+                        if (q) setQBanner(q);
+                    }
+                    persist(ns); return ns;
+                });
+            }
+
+            function suggestQuest() {
+                setShowRollSelect(true);
+            }
+
+            function confirmRoll() {
+                const idea = generateAIQuest(rollSubject || null);
+                setNewTask({ title: idea.title, note: idea.note, difficulty: idea.diff, subject: idea.subject });
+                setShowAdd(true);
+                setShowRollSelect(false);
+            }
+
+            function addTask() {
+                if (!newTask.title.trim()) return;
+                setS(prev => {
+                    const task = { id: Date.now(), title: newTask.title, difficulty: newTask.difficulty, note: newTask.note, subject: newTask.subject || null, createdAt: Date.now() };
+                    let ns = { ...prev, tasks: [task, ...prev.tasks], weeklyTasksAdded: (prev.weeklyTasksAdded || 0) + 1 };
+                    ns = runWeeklyChecks(ns); persist(ns); return ns;
+                });
+                setNewTask({ title: "", difficulty: "Medium", note: "", subject: "" }); setShowAdd(false);
+            }
+
+            function deleteTask(id) { setS(prev => { const ns = { ...prev, tasks: prev.tasks.filter(t => t.id !== id) }; persist(ns); return ns; }); }
+
+            function addCustomQuest() {
+                if (!newCQ.title.trim()) return;
+                const quest = { id: `c${Date.now()}`, title: newCQ.title, desc: newCQ.desc, subject: newCQ.subject || null, xp: parseInt(newCQ.xp) || 60, icon: newCQ.type === "daily" ? "📋" : "📅", ...(newCQ.type === "weekly" ? { target: parseInt(newCQ.target) || 1, type: "custom_weekly" } : {}) };
+                setS(prev => {
+                    const ns = newCQ.type === "daily"
+                        ? { ...prev, customDailyQuests: [...(prev.customDailyQuests || []), quest] }
+                        : { ...prev, customWeeklyQuests: [...(prev.customWeeklyQuests || []), quest] };
+                    persist(ns); return ns;
+                });
+                setNewCQ({ title: "", desc: "", xp: 60, type: "daily", target: 5, subject: "" }); setShowCustom(false);
+            }
+
+            function deleteCQ(id, type) {
+                setS(prev => {
+                    const ns = type === "daily" ? { ...prev, customDailyQuests: prev.customDailyQuests.filter(q => q.id !== id) } : { ...prev, customWeeklyQuests: prev.customWeeklyQuests.filter(q => q.id !== id) };
+                    persist(ns); return ns;
+                });
+            }
+
+            function toggleSkill(id) {
+                setS(prev => {
+                    const a = prev.activeSkills.includes(id) ? prev.activeSkills.filter(s => s !== id) : [...prev.activeSkills, id];
+                    const ns = { ...prev, activeSkills: a }; persist(ns); return ns;
+                });
+            }
+
+            function buySkill(id) {
+                const sk = SKILLS.find(s => s.id === id);
+                if (!sk) return;
+                setS(prev => {
+                    const cost = prev.activeSkills.includes("bargain") ? Math.floor(sk.cost * 0.8) : sk.cost;
+                    if ((prev.coins || 0) < cost || prev.level < sk.level) return prev;
+                    const ns = { ...prev, coins: (prev.coins || 0) - cost, unlockedSkills: [...prev.unlockedSkills, sk.id] };
+                    playSound('complete');
+                    persist(ns); return ns;
+                });
+            }
+
+            function buyItem(id) {
+                const item = CONSUMABLES.find(i => i.id === id);
+                if (!item) return;
+                setS(prev => {
+                    if ((prev.coins || 0) < item.cost) return prev;
+                    const ns = { ...prev, coins: (prev.coins || 0) - item.cost, inventory: { ...(prev.inventory || {}), [id]: ((prev.inventory || {})[id] || 0) + 1 } };
+                    playSound('complete'); persist(ns); return ns;
+                });
+            }
+
+            function useItem(id) {
+                const item = CONSUMABLES.find(i => i.id === id);
+                if (!item) return;
+                setS(prev => {
+                    if (!prev.inventory || !prev.inventory[id] || prev.inventory[id] <= 0) return prev;
+                    let ns = { ...prev, inventory: { ...prev.inventory, [id]: prev.inventory[id] - 1 } };
+                    if (item.type === "instant") {
+                        showReward(50, 0);
+                        ns = grantXp(ns, 50);
+                        playSound('lvlup');
+                    } else {
+                        ns.activeBuff = item.buff;
+                        playSound('complete');
+                    }
+                    persist(ns); return ns;
+                });
+            }
+
+            function buyPet(id) {
+                const pet = PETS.find(p => p.id === id);
+                if (!pet) return;
+                setS(prev => {
+                    if ((prev.coins || 0) < pet.cost) return prev;
+                    let arr = prev.unlockedPets || [];
+                    const ns = { ...prev, coins: (prev.coins || 0) - pet.cost, unlockedPets: [...arr, id] };
+                    playSound('complete'); persist(ns); return ns;
+                });
+            }
+
+            function togglePet(id) {
+                setS(prev => {
+                    const ns = { ...prev, activePet: prev.activePet === id ? null : id };
+                    persist(ns); return ns;
+                });
+            }
+
+            function addBoss(name, examDateStr, subject) {
+                const examDate = new Date(examDateStr);
+                const today = new Date();
+                const diffTime = Math.abs(examDate - today);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                const hp = diffDays * 100 + 500;
+                setS(prev => {
+                    const ns = { ...prev, bosses: [...(prev.bosses || []), { id: Date.now(), name, hp, maxHp: hp, date: examDateStr, subject: subject || null, defeated: false }] };
+                    persist(ns); return ns;
+                });
+            }
+
+            function deleteBoss(id) {
+                setS(prev => {
+                    const ns = { ...prev, bosses: prev.bosses.filter(b => b.id !== id) };
+                    persist(ns); return ns;
+                });
+            }
+
+            function buySkill(id) {
+                const sk = SKILLS.find(s => s.id === id);
+                if (!sk) return;
+                setS(prev => {
+                    const cost = prev.activeSkills.includes("bargain") ? Math.floor(sk.cost * 0.8) : sk.cost;
+                    if ((prev.coins || 0) < cost || prev.level < sk.level) return prev;
+                    const ns = { ...prev, coins: (prev.coins || 0) - cost, unlockedSkills: [...prev.unlockedSkills, sk.id] };
+                    playSound('complete');
+                    persist(ns); return ns;
+                });
+            }
+
+            function selectAvatar(id) { setS(prev => { const ns = { ...prev, selectedAvatar: id }; persist(ns); return ns; }); }
+
+            function resetProgress() {
+                if (window.confirm("Are you sure you want to completely restart your journey? All progress will be lost!")) {
+                    localStorage.removeItem("rpg_v3");
+                    const d = { ...DEF, coins: 50, _dayKey: todayKey(), _weekKey: weekKey() }; // Just for nice testing they get 50 starting coins on reset
+
+                    setS(d); lvlRef.current = d.level; xpRef.current = d.xpInLevel;
+                }
+            }
+
+            function exportSave() {
+                const str = btoa(JSON.stringify(S));
+                navigator.clipboard.writeText(str).then(() => alert("Save code copied to clipboard! Keep it safe."));
+            }
+
+            function importSave() {
+                const code = prompt("Paste your Save Code:");
+                if (!code) return;
+                try {
+                    const parsed = JSON.parse(atob(code));
+                    if (parsed.xp !== undefined) {
+                        const d = { ...DEF, ...parsed, _dayKey: todayKey(), _weekKey: weekKey() };
+                        setS(d); lvlRef.current = d.level; xpRef.current = d.xpInLevel;
+                        persist(d);
+                        alert("Save loaded successfully!");
+                    } else throw new Error();
+                } catch (e) { alert("Invalid Save Code"); }
+            }
+
+            const { tasks, completed, xp, coins, level, xpInLevel, tasksDone, unlockedAvatars, selectedAvatar, unlockedSkills, activeSkills, inventory = {}, activeBuff = null, unlockedPets = [], activePet = null, bosses = [], dailyCompleted, weeklyProgress, weeklyCompleted, customDailyQuests = [], customWeeklyQuests = [], weeklyTasksAdded = 0, weeklyEpicDone = 0 } = S;
+            const ttl = getTitle(level), av = getAvatar(selectedAvatar);
+            const xpN = xpForLevel(level), xpPct = Math.min(100, (xpInLevel / xpN) * 100);
+            const allDaily = [...PRESET_DAILY, ...customDailyQuests];
+            const allWeekly = [...PRESET_WEEKLY, ...customWeeklyQuests];
+            const dDone = allDaily.filter(q => dailyCompleted[q.id]).length;
+            const wDone = allWeekly.filter(q => weeklyCompleted[q.id]).length;
+
+            const inp = { width: "100%", background: "#0d0d1a", border: "1px solid #4c1d95", color: "#e2e8f0", padding: "9px 13px", borderRadius: "7px", fontFamily: "'Crimson Text',serif", fontSize: "0.95rem", outline: "none", marginBottom: "9px" };
+
+            return (
+                <div style={{ minHeight: "100vh", background: "#0d0d1a", backgroundImage: "radial-gradient(ellipse at 20% 20%,#1a0a2e 0%,transparent 50%),radial-gradient(ellipse at 80% 80%,#0a1a2e 0%,transparent 50%)", fontFamily: "'Cinzel',serif", color: "#e2e8f0", paddingBottom: "76px" }}>
+                    <style>{`@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Cinzel+Decorative:wght@400;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap'); *{box-sizing:border-box;margin:0;padding:0;} ::-webkit-scrollbar{width:5px;} ::-webkit-scrollbar-thumb{background:#4a3060;border-radius:3px;} @keyframes floatUp{0%{opacity:1;transform:translateX(-50%) translateY(0);}100%{opacity:0;transform:translateX(-50%) translateY(-80px);}} @keyframes fadeInOut{0%{opacity:0;}15%{opacity:1;}80%{opacity:1;}100%{opacity:0;}} @keyframes slideIn{from{transform:translateY(-14px);opacity:0;}to{transform:translateY(0);opacity:1;}} @keyframes pulse{0%,100%{opacity:0.6;}50%{opacity:1;}} .card{transition:all 0.2s ease;} .card:hover{transform:translateY(-2px);} .btn{transition:all 0.18s ease;} .btn:hover{filter:brightness(1.15);} .tabbtn{transition:color 0.2s;} .tabbtn:hover{color:#facc15!important;} input::placeholder{color:#4a3060!important;} input:focus{border-color:#7c3aed!important;}`}</style>
+
+                    {fps.map(f => <FloatingXP key={f.id} amount={f.amt} onDone={() => setFps(p => p.filter(x => x.id !== f.id))} />)}
+                    {lvlUp && <LevelUpBanner level={lvlUp} onDone={() => setLvlUp(null)} />}
+                    {qBanner && <QuestBanner quest={qBanner} onDone={() => setQBanner(null)} />}
+
+                    {unlockNotif && (
+                        <div style={{ position: "fixed", top: "18px", right: "18px", background: "linear-gradient(135deg,#1e1040,#2d1a60)", border: "1px solid #7c3aed", borderRadius: "12px", padding: "13px 18px", zIndex: 9998, boxShadow: "0 0 28px rgba(124,58,237,0.45)", maxWidth: "270px", animation: "slideIn 0.4s ease" }}>
+                            <div style={{ color: "#a78bfa", fontSize: "0.65rem", letterSpacing: "0.15em", marginBottom: "3px" }}>UNLOCKED</div>
+                            <div style={{ fontSize: "1.3rem" }}>{unlockNotif.item.icon} {unlockNotif.item.name}</div>
+                            <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.8rem" }}>{unlockNotif.type === "skill" ? unlockNotif.item.desc : "New avatar available!"}</div>
+                        </div>
+                    )}
+
+                    {/* HEADER */}
+                    <div style={{ background: "linear-gradient(180deg,#1a0a2e,rgba(26,10,46,0.95))", borderBottom: "1px solid rgba(124,58,237,0.3)", padding: "16px 18px 13px", position: "sticky", top: 0, zIndex: 100, backdropFilter: "blur(10px)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                            <div style={{ display: "flex", gap: "6px" }}>
+                                <button className="btn" onClick={resetProgress} title="Reset all progress" style={{ background: "none", border: "1px solid #7f1d1d", color: "#f87171", padding: "4px 9px", borderRadius: "5px", fontSize: "0.6rem", cursor: "pointer", fontFamily: "'Cinzel',serif" }}>↺ Reset</button>
+                                <button className="btn" onClick={exportSave} style={{ background: "none", border: "1px solid #4c1d95", color: "#a78bfa", padding: "4px 9px", borderRadius: "5px", fontSize: "0.6rem", cursor: "pointer", fontFamily: "'Cinzel',serif" }}>Save</button>
+                                <button className="btn" onClick={importSave} style={{ background: "none", border: "1px solid #4c1d95", color: "#a78bfa", padding: "4px 9px", borderRadius: "5px", fontSize: "0.6rem", cursor: "pointer", fontFamily: "'Cinzel',serif" }}>Load</button>
+                            </div>
+                            <span style={{ color: "#a78bfa", fontSize: "0.55rem", letterSpacing: "0.15em", opacity: 0.8 }}>RPG QUEST TRACKER</span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "13px", marginBottom: "11px" }}>
+                            <div style={{ width: "48px", height: "48px", borderRadius: "50%", fontSize: "1.6rem", display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg,#4c1d95,#7c3aed)", border: "2px solid #a78bfa", boxShadow: "0 0 18px rgba(167,139,250,0.3)", flexShrink: 0, position: "relative" }}>
+                                {av.icon}
+                                {activePet && <div style={{ position: "absolute", bottom: "-6px", right: "-6px", fontSize: "1rem", background: "#1e1040", borderRadius: "50%", padding: "2px", border: "1px solid #a78bfa" }}>{PETS.find(p => p.id === activePet)?.icon}</div>}
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: "flex", alignItems: "baseline", gap: "7px", flexWrap: "wrap" }}>
+                                    <span style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "0.9rem", color: "#facc15" }}>{ttl.icon} {ttl.name}</span>
+                                    <span style={{ color: "#a78bfa", fontSize: "0.78rem" }}>Lv.{level}</span>
+                                    {activeBuff && <span style={{ color: "#4ade80", fontSize: "0.55rem", border: "1px solid #4ade80", padding: "1px 4px", borderRadius: "4px" }}>BUFF ACTIVE</span>}
+                                </div>
+                                <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.78rem" }}>{xp.toLocaleString()} XP · {tasksDone} quests · <span style={{ color: "#fcd34d", fontWeight: "bold" }}>{coins || 0} 🪙</span></div>
+                            </div>
+                            <div style={{ textAlign: "center", flexShrink: 0 }}>
+                                <div style={{ fontSize: "0.55rem", color: "#60a5fa", letterSpacing: "0.1em" }}>DAILY</div>
+                                <div style={{ color: dDone === allDaily.length ? "#4ade80" : "#facc15", fontSize: "0.85rem", fontWeight: "700" }}>{dDone}/{allDaily.length}</div>
+                                <div style={{ fontSize: "0.55rem", color: "#a78bfa", letterSpacing: "0.08em", marginTop: "1px" }}>WEEKLY</div>
+                                <div style={{ color: wDone === allWeekly.length ? "#4ade80" : "#c084fc", fontSize: "0.8rem", fontWeight: "700" }}>{wDone}/{allWeekly.length}</div>
+                            </div>
+                        </div>
+                        <div>
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                                <span style={{ fontSize: "0.6rem", color: "#a78bfa", letterSpacing: "0.1em" }}>EXPERIENCE</span>
+                                <span style={{ fontSize: "0.6rem", color: "#94a3b8" }}>{xpInLevel} / {xpN} XP</span>
+                            </div>
+                            <div style={{ height: "6px", background: "#1e1040", borderRadius: "3px", overflow: "hidden" }}>
+                                <div style={{ height: "100%", width: `${xpPct}%`, background: "linear-gradient(90deg,#7c3aed,#facc15)", borderRadius: "3px", transition: "width 0.6s cubic-bezier(0.34,1.56,0.64,1)", boxShadow: "0 0 8px rgba(250,204,21,0.5)" }} />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ maxWidth: "600px", margin: "0 auto", padding: "14px" }}>
+
+                        {/* ── TASKS TAB ── */}
+                        {tab === "tasks" && (
+                            <div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                                    <h2 style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "0.95rem", color: "#facc15" }}>⚔️ Active Quests</h2>
+                                    <div style={{ display: "flex", gap: "8px" }}>
+                                        <button className="btn" onClick={suggestQuest} style={{ background: "none", border: "1px solid #60a5fa", color: "#60a5fa", padding: "7px 10px", borderRadius: "7px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.72rem" }}>🎲 Suggest Study</button>
+                                        <button className="btn" onClick={() => setShowAdd(p => !p)} style={{ background: "linear-gradient(135deg,#7c3aed,#4c1d95)", border: "none", color: "#fff", padding: "7px 13px", borderRadius: "7px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.72rem" }}>+ New Quest</button>
+                                    </div>
+                                </div>
+
+                                {showRollSelect && (
+                                    <div style={{ background: "linear-gradient(135deg,#1a0a2e,#2d1a60)", border: "1px solid #7c3aed", borderRadius: "11px", padding: "18px", marginBottom: "14px", animation: "slideIn 0.3s ease", boxShadow: "0 0 20px rgba(124,58,237,0.3)" }}>
+                                        <div style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "0.85rem", color: "#facc15", marginBottom: "12px", textAlign: "center" }}>🔮 Seek Your Destiny</div>
+                                        <div style={{ color: "#94a3b8", fontSize: "0.75rem", marginBottom: "8px", fontFamily: "'Crimson Text',serif", textAlign: "center" }}>Choose a subject for your next trial:</div>
+                                        <select style={{ ...inp, color: rollSubject ? "#facc15" : "#94a3b8", marginBottom: "14px" }} value={rollSubject} onChange={e => setRollSubject(e.target.value)}>
+                                            <option value="">✨ Completely Random</option>
+                                            {Object.keys(SUBJECT_DATA).map(s => <option key={s} value={s}>{s}</option>)}
+                                        </select>
+                                        <div style={{ display: "flex", gap: "8px" }}>
+                                            <button className="btn" onClick={() => setShowRollSelect(false)} style={{ flex: 1, background: "none", border: "1px solid #4a3060", color: "#94a3b8", padding: "8px", borderRadius: "7px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.75rem" }}>Cancel</button>
+                                            <button className="btn" onClick={confirmRoll} style={{ flex: 2, background: "linear-gradient(135deg,#7c3aed,#4c1d95)", border: "none", color: "#fff", padding: "8px", borderRadius: "7px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.75rem", fontWeight: "bold" }}>Roll Quest 🎲</button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {showAdd && (
+                                    <div style={{ background: "linear-gradient(135deg,#1e1040,#0f0a1e)", border: "1px solid #4c1d95", borderRadius: "11px", padding: "14px", marginBottom: "14px", animation: "slideIn 0.3s ease" }}>
+                                        <input style={inp} placeholder="Quest name..." value={newTask.title} onChange={e => setNewTask(p => ({ ...p, title: e.target.value }))} onKeyDown={e => e.key === "Enter" && addTask()} />
+                                        <input style={inp} placeholder="Notes (optional)..." value={newTask.note} onChange={e => setNewTask(p => ({ ...p, note: e.target.value }))} />
+                                        <div style={{ display: "flex", gap: "7px", marginBottom: "11px", flexWrap: "wrap" }}>
+                                            {DIFFICULTIES.map(d => (
+                                                <button key={d.label} className="btn" onClick={() => setNewTask(p => ({ ...p, difficulty: d.label }))} style={{ padding: "5px 11px", borderRadius: "6px", cursor: "pointer", border: newTask.difficulty === d.label ? `2px solid ${d.color}` : "2px solid transparent", background: newTask.difficulty === d.label ? `${d.color}22` : "#1e1040", color: d.color, fontFamily: "'Cinzel',serif", fontSize: "0.68rem" }}>{d.label} +{d.xp}</button>
+                                            ))}
+                                        </div>
+                                        <select style={{ ...inp, color: newTask.subject ? "#facc15" : "#94a3b8", marginBottom: "12px" }} value={newTask.subject || ""} onChange={e => setNewTask(p => ({ ...p, subject: e.target.value }))}>
+                                            <option value="">No Subject (General)</option>
+                                            {Object.keys(SUBJECT_DATA).map(s => <option key={s} value={s}>{s}</option>)}
+                                        </select>
+                                        <button className="btn" onClick={addTask} style={{ width: "100%", background: "linear-gradient(135deg,#facc15,#f59e0b)", border: "none", color: "#0d0d1a", padding: "9px", borderRadius: "7px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontWeight: "700", fontSize: "0.82rem" }}>Begin Quest ⚔️</button>
+                                    </div>
+                                )}
+
+                                {tasks.length === 0 && !showAdd && (
+                                    <div style={{ textAlign: "center", padding: "34px 20px", color: "#4a3060" }}>
+                                        <div style={{ fontSize: "2.8rem", marginBottom: "9px" }}>🏰</div>
+                                        <div style={{ fontFamily: "'Crimson Text',serif" }}>No active quests. Add one above!</div>
+                                    </div>
+                                )}
+
+                                {tasks.map(task => {
+                                    const d = DIFFICULTIES.find(x => x.label === task.difficulty) || DIFFICULTIES[1];
+                                    return (
+                                        <div key={task.id} className="card" style={{ background: "linear-gradient(135deg,#1a0f2e,#0f0a1e)", border: `1px solid ${d.color}33`, borderLeft: `3px solid ${d.color}`, borderRadius: "9px", padding: "12px 14px", marginBottom: "8px" }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ fontWeight: "600", fontSize: "0.88rem", marginBottom: "2px" }}>{task.title}</div>
+                                                    {task.note && <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.78rem", fontStyle: "italic" }}>{task.note}</div>}
+                                                    <div style={{ marginTop: "4px", display: "flex", gap: "7px", alignItems: "center" }}>
+                                                        <span style={{ color: d.color, fontSize: "0.62rem", letterSpacing: "0.1em" }}>{task.difficulty}</span>
+                                                        <span style={{ color: "#facc15", fontSize: "0.68rem" }}>+{d.xp} XP</span>
+                                                        {task.subject && <span style={{ color: "#ef4444", fontSize: "0.55rem", padding: "2px 5px", border: "1px solid #ef4444", borderRadius: "5px" }}>{task.subject}</span>}
+                                                    </div>
+                                                </div>
+                                                <button className="btn" onClick={() => completeTask(task.id)} style={{ background: "#15803d", border: "none", color: "#fff", width: "32px", height: "32px", borderRadius: "50%", cursor: "pointer", fontSize: "0.9rem", flexShrink: 0 }}>✓</button>
+                                                <button className="btn" onClick={() => deleteTask(task.id)} style={{ background: "#7f1d1d33", border: "1px solid #7f1d1d66", color: "#f87171", width: "32px", height: "32px", borderRadius: "50%", cursor: "pointer", fontSize: "0.8rem", flexShrink: 0 }}>✕</button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+
+                                {completed.length > 0 && (
+                                    <div style={{ marginTop: "18px" }}>
+                                        <div style={{ color: "#4a3060", fontSize: "0.65rem", letterSpacing: "0.15em", marginBottom: "7px" }}>✅ COMPLETED</div>
+                                        {completed.slice(0, 5).map(t => (
+                                            <div key={t.id + "c"} style={{ background: "#0f0a1e", border: "1px solid #1e1040", borderRadius: "7px", padding: "8px 12px", marginBottom: "5px", opacity: 0.55, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                                <span style={{ fontFamily: "'Crimson Text',serif", textDecoration: "line-through", color: "#94a3b8", fontSize: "0.85rem" }}>{t.title}</span>
+                                                <span style={{ color: "#facc15", fontSize: "0.7rem" }}>+{t.xpGained} XP {t.coinsGained ? ` | +${t.coinsGained} 🪙` : ""}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* ── DAILY/WEEKLY TAB ── */}
+                        {tab === "daily" && (
+                            <div>
+                                {/* Sub-tab */}
+                                <div style={{ display: "flex", gap: "8px", marginBottom: "16px" }}>
+                                    {[
+                                        { id: "daily", label: "☀️ Daily", badge: `${dDone}/${allDaily.length}`, sub: `Resets in ${timers.d}` },
+                                        { id: "weekly", label: "📅 Weekly", badge: `${wDone}/${allWeekly.length}`, sub: `Resets in ${timers.w}` },
+                                    ].map(s => (
+                                        <button key={s.id} className="btn" onClick={() => setSubTab(s.id)} style={{ flex: 1, background: subTab === s.id ? "linear-gradient(135deg,#1e1040,#2d1a60)" : "#1a0f2e", border: subTab === s.id ? "1px solid #7c3aed" : "1px solid #1e1040", borderRadius: "9px", padding: "9px", cursor: "pointer", color: "#e2e8f0", fontFamily: "'Cinzel',serif" }}>
+                                            <div style={{ fontSize: "0.82rem" }}>{s.label}</div>
+                                            <div style={{ color: "#facc15", fontSize: "0.78rem", marginTop: "2px" }}>{s.badge}</div>
+                                            <div style={{ color: "#4a3060", fontSize: "0.58rem", marginTop: "2px" }}>{s.sub}</div>
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {/* Add custom quest button */}
+                                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "10px" }}>
+                                    <button className="btn" onClick={() => setShowCustom(p => !p)} style={{ background: "none", border: "1px solid #4c1d95", color: "#a78bfa", padding: "5px 11px", borderRadius: "6px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.63rem" }}>+ Custom Quest</button>
+                                </div>
+
+                                {showCustom && (
+                                    <div style={{ background: "linear-gradient(135deg,#1e1040,#0f0a1e)", border: "1px solid #4c1d95", borderRadius: "11px", padding: "13px", marginBottom: "13px", animation: "slideIn 0.3s ease" }}>
+                                        <div style={{ display: "flex", gap: "6px", marginBottom: "9px" }}>
+                                            {["daily", "weekly"].map(tp => (
+                                                <button key={tp} className="btn" onClick={() => setNewCQ(p => ({ ...p, type: tp }))} style={{ flex: 1, padding: "6px", borderRadius: "6px", cursor: "pointer", background: newCQ.type === tp ? "#4c1d95" : "#1e1040", border: "1px solid #4c1d95", color: newCQ.type === tp ? "#fff" : "#a78bfa", fontFamily: "'Cinzel',serif", fontSize: "0.68rem" }}>{tp === "daily" ? "☀️ Daily" : "📅 Weekly"}</button>
+                                            ))}
+                                        </div>
+                                        <input style={inp} placeholder="Quest title..." value={newCQ.title} onChange={e => setNewCQ(p => ({ ...p, title: e.target.value }))} />
+                                        <input style={inp} placeholder="Description..." value={newCQ.desc} onChange={e => setNewCQ(p => ({ ...p, desc: e.target.value }))} />
+                                        <div style={{ display: "flex", alignItems: "center", gap: "7px", marginBottom: "9px", flexWrap: "wrap" }}>
+                                            <span style={{ color: "#94a3b8", fontSize: "0.75rem" }}>XP:</span>
+                                            {[30, 60, 100, 150, 250].map(v => (
+                                                <button key={v} className="btn" onClick={() => setNewCQ(p => ({ ...p, xp: v }))} style={{ padding: "3px 8px", borderRadius: "5px", cursor: "pointer", background: newCQ.xp === v ? "#facc1533" : "#1e1040", border: newCQ.xp === v ? "1px solid #facc15" : "1px solid #2d1a60", color: "#facc15", fontFamily: "'Cinzel',serif", fontSize: "0.63rem" }}>{v}</button>
+                                            ))}
+                                        </div>
+                                        {newCQ.type === "weekly" && (
+                                            <div style={{ display: "flex", alignItems: "center", gap: "7px", marginBottom: "9px" }}>
+                                                <span style={{ color: "#94a3b8", fontSize: "0.75rem" }}>Target:</span>
+                                                <input type="number" min="1" max="99" style={{ ...inp, marginBottom: 0, width: "70px", padding: "4px 8px", textAlign: "center" }} value={newCQ.target || ""} onChange={e => setNewCQ(p => ({ ...p, target: e.target.value }))} />
+                                                <span style={{ color: "#4a3060", fontSize: "0.65rem", flex: 1 }}>times per week</span>
+                                            </div>
+                                        )}
+                                        <select style={{ ...inp, color: newCQ.subject ? "#facc15" : "#94a3b8" }} value={newCQ.subject || ""} onChange={e => setNewCQ(p => ({ ...p, subject: e.target.value }))}>
+                                            <option value="">No Subject (General)</option>
+                                            {Object.keys(SUBJECT_DATA).map(s => <option key={s} value={s}>{s}</option>)}
+                                        </select>
+                                        <button className="btn" onClick={addCustomQuest} style={{ width: "100%", background: "linear-gradient(135deg,#7c3aed,#4c1d95)", border: "none", color: "#fff", padding: "8px", borderRadius: "7px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.78rem" }}>Add Quest</button>
+                                    </div>
+                                )}
+
+                                {/* DAILY LIST */}
+                                {subTab === "daily" && allDaily.map(q => {
+                                    const done = !!dailyCompleted[q.id];
+                                    const custom = q.id.toString().startsWith("c");
+                                    return (
+                                        <div key={q.id} className="card" style={{ background: done ? "linear-gradient(135deg,#0f2e1a,#0a1e10)" : "linear-gradient(135deg,#1a0f2e,#0f0a1e)", border: done ? "1px solid #4ade8055" : "1px solid #60a5fa33", borderLeft: `3px solid ${done ? "#4ade80" : "#60a5fa"}`, borderRadius: "9px", padding: "12px 14px", marginBottom: "8px", opacity: done ? 0.72 : 1 }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
+                                                <div style={{ fontSize: "1.5rem", flexShrink: 0 }}>{q.icon}</div>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ fontWeight: "600", fontSize: "0.85rem", marginBottom: "2px", textDecoration: done ? "line-through" : "none", color: done ? "#6b7280" : "#e2e8f0" }}>{q.title}</div>
+                                                    <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.78rem", fontStyle: "italic" }}>{q.desc}</div>
+                                                    <div style={{ color: "#facc15", fontSize: "0.67rem", marginTop: "3px" }}>+{q.xp} XP</div>
+                                                </div>
+                                                {custom && !done && <button className="btn" onClick={() => deleteCQ(q.id, "daily")} style={{ background: "none", border: "none", color: "#4a3060", cursor: "pointer", fontSize: "0.85rem", flexShrink: 0 }}>✕</button>}
+                                                <button className="btn" onClick={() => !done && completeDaily(q.id, q.xp)} disabled={done} style={{ background: done ? "#1e3a1e" : "#15803d", border: "none", color: done ? "#4ade80" : "#fff", width: "32px", height: "32px", borderRadius: "50%", cursor: done ? "default" : "pointer", fontSize: done ? "1rem" : "0.85rem", flexShrink: 0 }}>{done ? "✓" : "○"}</button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+
+                                {/* WEEKLY LIST */}
+                                {subTab === "weekly" && allWeekly.map(q => {
+                                    const done = !!weeklyCompleted[q.id];
+                                    const custom = q.id.toString().startsWith("c");
+                                    let prog = weeklyProgress[q.id] || 0;
+                                    if (q.type === "epic") prog = weeklyEpicDone || 0;
+                                    if (q.type === "added") prog = weeklyTasksAdded || 0;
+                                    const target = q.target || 1;
+                                    const pct = Math.min(100, (prog / target) * 100);
+                                    const progLabel = q.type === "count" ? `${prog}/${target} tasks` : q.type === "epic" ? `${prog}/${target} epic` : q.type === "added" ? `${prog}/${target} added` : q.type === "daily_streak" ? `${prog}/${target} days` : `${prog}/${target}`;
+                                    return (
+                                        <div key={q.id} className="card" style={{ background: done ? "linear-gradient(135deg,#0f2e1a,#0a1e10)" : "linear-gradient(135deg,#1a0f2e,#0f0a1e)", border: done ? "1px solid #4ade8055" : "1px solid #c084fc33", borderLeft: `3px solid ${done ? "#4ade80" : "#c084fc"}`, borderRadius: "9px", padding: "13px 14px", marginBottom: "9px" }}>
+                                            <div style={{ display: "flex", alignItems: "flex-start", gap: "11px" }}>
+                                                <div style={{ fontSize: "1.6rem", flexShrink: 0, marginTop: "2px" }}>{q.icon}</div>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
+                                                        <div style={{ flex: 1 }}>
+                                                            <div style={{ fontWeight: "600", fontSize: "0.85rem", marginBottom: "2px", textDecoration: done ? "line-through" : "none", color: done ? "#6b7280" : "#e2e8f0" }}>{q.title}</div>
+                                                            <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.78rem", fontStyle: "italic", marginBottom: "6px" }}>{q.desc}</div>
+                                                        </div>
+                                                        <div style={{ display: "flex", gap: "5px", alignItems: "center", flexShrink: 0 }}>
+                                                            {custom && !done && <button className="btn" onClick={() => deleteCQ(q.id, "weekly")} style={{ background: "none", border: "none", color: "#4a3060", cursor: "pointer", fontSize: "0.82rem" }}>✕</button>}
+                                                            {q.type === "custom_weekly" && !done && <button className="btn" onClick={() => incrementCustomWeekly(q.id, q.xp, q.target)} style={{ background: "#4c1d95", border: "none", color: "#e2e8f0", padding: "3px 9px", borderRadius: "6px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.63rem" }}>+1</button>}
+                                                            {done && <span style={{ color: "#4ade80", fontSize: "1rem" }}>✓</span>}
+                                                        </div>
+                                                    </div>
+                                                    {!done && (
+                                                        <div>
+                                                            <div style={{ height: "4px", background: "#1e1040", borderRadius: "2px", overflow: "hidden", marginBottom: "3px" }}>
+                                                                <div style={{ height: "100%", width: `${pct}%`, background: "linear-gradient(90deg,#7c3aed,#c084fc)", borderRadius: "2px", transition: "width 0.4s" }} />
+                                                            </div>
+                                                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                                <span style={{ color: "#94a3b8", fontSize: "0.62rem" }}>{progLabel}</span>
+                                                                <span style={{ color: "#facc15", fontSize: "0.62rem" }}>+{q.xp} XP</span>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    {done && <span style={{ color: "#facc15", fontSize: "0.67rem" }}>+{q.xp} XP earned!</span>}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {/* ── UNLOCKS TAB ── */}
+                        {tab === "unlocks" && (
+                            <div>
+                                <h2 style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "0.95rem", color: "#facc15", marginBottom: "13px" }}>🎭 Avatars</h2>
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: "8px", marginBottom: "20px" }}>
+                                    {AVATARS.map(a => {
+                                        const ul = unlockedAvatars.includes(a.id), act = selectedAvatar === a.id;
+                                        return (
+                                            <div key={a.id} className="btn" onClick={() => ul && selectAvatar(a.id)} style={{ background: act ? "linear-gradient(135deg,#4c1d95,#7c3aed)" : "#1a0f2e", border: act ? "2px solid #facc15" : ul ? "1px solid #4c1d95" : "1px solid #1e1040", borderRadius: "9px", padding: "10px 7px", textAlign: "center", cursor: ul ? "pointer" : "default", opacity: ul ? 1 : 0.4 }}>
+                                                <div style={{ fontSize: "1.8rem", marginBottom: "3px" }}>{ul ? a.icon : "🔒"}</div>
+                                                <div style={{ fontSize: "0.52rem", color: ul ? "#e2e8f0" : "#4a3060" }}>{a.name}</div>
+                                                {!ul && <div style={{ fontSize: "0.48rem", color: "#7c3aed", marginTop: "2px" }}>Lv.{a.level}</div>}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                                <h2 style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "0.95rem", color: "#facc15", marginBottom: "11px" }}>📜 Titles</h2>
+                                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                    {TITLES.map(t => {
+                                        const ul = level >= t.level, cur = ttl.name === t.name;
+                                        return (
+                                            <div key={t.name} style={{ background: cur ? "linear-gradient(135deg,#1e1040,#2d1a60)" : "#1a0f2e", border: cur ? "1px solid #facc15" : "1px solid #1e1040", borderRadius: "7px", padding: "9px 12px", display: "flex", alignItems: "center", gap: "10px", opacity: ul ? 1 : 0.4 }}>
+                                                <span style={{ fontSize: "1.3rem" }}>{ul ? t.icon : "🔒"}</span>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ color: cur ? "#facc15" : "#e2e8f0", fontSize: "0.85rem" }}>{t.name}</div>
+                                                    <div style={{ color: "#94a3b8", fontSize: "0.62rem" }}>Level {t.level}</div>
+                                                </div>
+                                                {cur && <span style={{ color: "#facc15", fontSize: "0.6rem" }}>ACTIVE</span>}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* ── BOSSES TAB ── */}
+                        {tab === "bosses" && (
+                            <div>
+                                <h2 style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "0.95rem", color: "#facc15", marginBottom: "5px" }}>🐉 Epic Exams</h2>
+                                <p style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.82rem", marginBottom: "13px" }}>Set your exam dates. Studying deals damage to bosses!</p>
+
+                                <div style={{ background: "linear-gradient(135deg,#1e1040,#0f0a1e)", border: "1px solid #4c1d95", borderRadius: "11px", padding: "14px", marginBottom: "14px" }}>
+                                    <input style={inp} placeholder="Exam Subject (e.g. N5 Physics)" value={newBoss.name} onChange={e => setNewBoss(p => ({ ...p, name: e.target.value }))} />
+                                    <div style={{ display: "flex", gap: "8px" }}>
+                                        <input type="date" style={{ ...inp, flex: 1 }} value={newBoss.date} onChange={e => setNewBoss(p => ({ ...p, date: e.target.value }))} />
+                                        <select style={{ ...inp, flex: 1, color: newBoss.subject ? "#ef4444" : "#94a3b8" }} value={newBoss.subject || ""} onChange={e => setNewBoss(p => ({ ...p, subject: e.target.value }))}>
+                                            <option value="">Vulnerability: Any</option>
+                                            {Object.keys(SUBJECT_DATA).map(s => <option key={s} value={s}>Weakness: {s}</option>)}
+                                        </select>
+                                    </div>
+                                    <button className="btn" onClick={() => { if (newBoss.name && newBoss.date) addBoss(newBoss.name, newBoss.date, newBoss.subject); setNewBoss({ name: "", date: "", subject: "" }); }} style={{ width: "100%", background: "linear-gradient(135deg,#facc15,#f59e0b)", border: "none", color: "#0d0d1a", padding: "9px", borderRadius: "7px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontWeight: "700", fontSize: "0.82rem" }}>Summon Boss</button>
+                                </div>
+
+                                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                    {bosses.map(b => {
+                                        const hpPct = Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100));
+                                        return (
+                                            <div key={b.id} style={{ background: b.defeated ? "#1e3a1e" : "#1a0f2e", border: b.defeated ? "1px solid #4ade80" : "1px solid #ef4444", borderRadius: "9px", padding: "12px 14px", position: "relative" }}>
+                                                {!b.defeated && (
+                                                    <button className="btn" onClick={() => deleteBoss(b.id)} style={{ position: "absolute", top: "10px", right: "10px", background: "none", border: "none", color: "#4a3060", cursor: "pointer", fontSize: "0.85rem" }}>✕</button>
+                                                )}
+                                                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                                                    <span style={{ fontWeight: "bold", fontSize: "0.9rem", color: b.defeated ? "#4ade80" : "#e2e8f0", marginRight: "20px" }}>{b.name}</span>
+                                                    <span style={{ color: b.defeated ? "#4ade80" : "#ef4444", fontSize: "0.75rem", fontFamily: "monospace" }}>{b.hp} / {b.maxHp} HP</span>
+                                                </div>
+                                                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                                                    <span style={{ color: "#94a3b8", fontSize: "0.7rem", marginTop: "1px" }}>Exam Date: {b.date}</span>
+                                                    {b.subject && <span style={{ color: "#ef4444", fontSize: "0.6rem", border: "1px solid #ef4444", padding: "1px 4px", borderRadius: "4px" }}>WEAKNESS: {b.subject}</span>}
+                                                </div>
+
+                                                <div style={{ height: "12px", background: "#0d0d1a", borderRadius: "6px", overflow: "hidden", border: "1px solid #333" }}>
+                                                    <div style={{ height: "100%", width: `${hpPct}%`, background: "linear-gradient(90deg,#7f1d1d,#ef4444)", transition: "width 0.4s" }} />
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* ── SHOP TAB ── */}
+                        {tab === "shop" && (
+                            <div>
+                                <h2 style={{ fontFamily: "'Cinzel Decorative',serif", fontSize: "0.95rem", color: "#facc15", marginBottom: "5px" }}>🛍️ The Grand Bazaar</h2>
+
+                                <div style={{ display: "flex", gap: "8px", marginBottom: "16px" }}>
+                                    {[
+                                        { id: "skills", label: "Skills", icon: "🔮" },
+                                        { id: "consumables", label: "Items", icon: "🧪" },
+                                        { id: "pets", label: "Pets", icon: "🐾" },
+                                    ].map(s => (
+                                        <button key={s.id} className="btn" onClick={() => setShopTab(s.id)} style={{ flex: 1, background: shopTab === s.id ? "linear-gradient(135deg,#1e1040,#2d1a60)" : "#1a0f2e", border: shopTab === s.id ? "1px solid #7c3aed" : "1px solid #1e1040", borderRadius: "9px", padding: "9px", cursor: "pointer", color: "#e2e8f0", fontFamily: "'Cinzel',serif", fontSize: "0.75rem" }}>
+                                            {s.icon} {s.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                    {shopTab === "skills" && SKILLS.map(sk => {
+                                        const ul = unlockedSkills.includes(sk.id), act = activeSkills.includes(sk.id);
+                                        return (
+                                            <div key={sk.id} style={{ background: act ? "linear-gradient(135deg,#1e3a1e,#0f2e0f)" : "#1a0f2e", border: act ? "1px solid #4ade80" : ul ? "1px solid #4c1d95" : "1px dashed #4a3060", borderRadius: "9px", padding: "12px 14px", opacity: ul ? 1 : 0.65 }}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                                                    <div style={{ fontSize: "1.7rem", filter: ul ? "none" : "grayscale(1)" }}>{sk.icon}</div>
+                                                    <div style={{ flex: 1 }}>
+                                                        <div style={{ fontWeight: "600", marginBottom: "2px", fontSize: "0.87rem", display: "flex", justifyContent: "space-between" }}>
+                                                            {sk.name} {!ul && <span style={{ color: "#fcd34d", fontSize: "0.75rem" }}>🪙 {sk.cost}</span>}
+                                                        </div>
+                                                        <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.78rem" }}>{sk.desc}</div>
+                                                        {!ul && level < sk.level && <div style={{ color: "#ef4444", fontSize: "0.62rem", marginTop: "2px", fontWeight: "bold" }}>Requires Lv.{sk.level}</div>}
+                                                    </div>
+                                                    {ul ? (
+                                                        <button className="btn" onClick={() => toggleSkill(sk.id)} style={{ background: act ? "#4ade80" : "transparent", border: `2px solid ${act ? "#4ade80" : "#4c1d95"}`, color: act ? "#0f2e0f" : "#e2e8f0", padding: "6px 12px", borderRadius: "6px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.7rem", fontWeight: "600" }}>{act ? "ACTIVE" : "EQUIP"}</button>
+                                                    ) : (
+                                                        <button className="btn" onClick={() => buySkill(sk.id)} disabled={(coins || 0) < sk.cost || level < sk.level} style={{ background: ((coins || 0) >= sk.cost && level >= sk.level) ? "linear-gradient(135deg,#facc15,#ca8a04)" : "#333", border: "none", color: ((coins || 0) >= sk.cost && level >= sk.level) ? "#110b22" : "#888", padding: "6px 12px", borderRadius: "6px", cursor: ((coins || 0) >= sk.cost && level >= sk.level) ? "pointer" : "not-allowed", fontFamily: "'Cinzel',serif", fontSize: "0.7rem", fontWeight: "bold" }}>BUY</button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+
+                                    {shopTab === "consumables" && CONSUMABLES.map(it => {
+                                        const count = inventory[it.id] || 0;
+                                        return (
+                                            <div key={it.id} style={{ background: "#1a0f2e", border: "1px dashed #4a3060", borderRadius: "9px", padding: "12px 14px", display: "flex", alignItems: "center", gap: "12px" }}>
+                                                <div style={{ fontSize: "1.7rem" }}>{it.icon}</div>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ fontWeight: "600", marginBottom: "2px", fontSize: "0.87rem", display: "flex", justifyContent: "space-between" }}>
+                                                        {it.name} <span style={{ color: "#fcd34d", fontSize: "0.75rem" }}>🪙 {it.cost}</span>
+                                                    </div>
+                                                    <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.78rem" }}>{it.desc}</div>
+                                                    <div style={{ color: "#a78bfa", fontSize: "0.65rem", marginTop: "4px" }}>Owned: {count}</div>
+                                                </div>
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                                                    <button className="btn" onClick={() => buyItem(it.id)} disabled={(coins || 0) < it.cost} style={{ background: "transparent", border: "1px solid #facc15", color: "#facc15", padding: "4px 8px", borderRadius: "6px", cursor: (coins || 0) >= it.cost ? "pointer" : "not-allowed", fontSize: "0.6rem" }}>BUY</button>
+                                                    <button className="btn" onClick={() => useItem(it.id)} disabled={count <= 0} style={{ background: count > 0 ? "#7c3aed" : "#333", border: "none", color: count > 0 ? "#fff" : "#888", padding: "4px 8px", borderRadius: "6px", cursor: count > 0 ? "pointer" : "not-allowed", fontSize: "0.6rem" }}>USE</button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+
+                                    {shopTab === "pets" && PETS.map(p => {
+                                        const ul = unlockedPets.includes(p.id), act = activePet === p.id;
+                                        return (
+                                            <div key={p.id} style={{ background: act ? "linear-gradient(135deg,#4c1d95,#1e1040)" : "#1a0f2e", border: act ? "1px solid #a78bfa" : "1px dashed #4a3060", borderRadius: "9px", padding: "12px 14px", display: "flex", alignItems: "center", gap: "12px" }}>
+                                                <div style={{ fontSize: "1.7rem", filter: ul ? "none" : "grayscale(1)" }}>{p.icon}</div>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ fontWeight: "600", marginBottom: "2px", fontSize: "0.87rem", display: "flex", justifyContent: "space-between" }}>
+                                                        {p.name} {!ul && <span style={{ color: "#fcd34d", fontSize: "0.75rem" }}>🪙 {p.cost}</span>}
+                                                    </div>
+                                                    <div style={{ color: "#94a3b8", fontFamily: "'Crimson Text',serif", fontSize: "0.78rem" }}>{p.desc}</div>
+                                                </div>
+                                                {ul ? (
+                                                    <button className="btn" onClick={() => togglePet(p.id)} style={{ background: act ? "#a78bfa" : "transparent", border: `2px solid ${act ? "#a78bfa" : "#4c1d95"}`, color: act ? "#0f0a1e" : "#e2e8f0", padding: "6px 12px", borderRadius: "6px", cursor: "pointer", fontFamily: "'Cinzel',serif", fontSize: "0.7rem", fontWeight: "600" }}>{act ? "ACTIVE" : "EQUIP"}</button>
+                                                ) : (
+                                                    <button className="btn" onClick={() => buyPet(p.id)} disabled={(coins || 0) < p.cost} style={{ background: (coins || 0) >= p.cost ? "linear-gradient(135deg,#facc15,#ca8a04)" : "#333", border: "none", color: (coins || 0) >= p.cost ? "#110b22" : "#888", padding: "6px 12px", borderRadius: "6px", cursor: (coins || 0) >= p.cost ? "pointer" : "not-allowed", fontFamily: "'Cinzel',serif", fontSize: "0.7rem", fontWeight: "bold" }}>BUY</button>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* BOTTOM NAV */}
+                    <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#120f2e", borderTop: "1px solid #2d1a60" }}>
+                        <div style={{ display: "flex", maxWidth: "600px", margin: "0 auto" }}>
+                            {[
+                                { id: "tasks", label: "Quests", icon: "⚔️" },
+                                { id: "daily", label: "Daily", icon: "📋" },
+                                { id: "unlocks", label: "Avatars", icon: "🎭" },
+                                { id: "bosses", label: "Bosses", icon: "🐉" },
+                                { id: "shop", label: "Shop", icon: "🛍️" }
+                            ].map(t => (
+                                <button key={t.id} className="tabbtn" onClick={() => setTab(t.id)} style={{ flex: 1, padding: "13px", background: "none", border: "none", color: tab === t.id ? "#facc15" : "#64748b", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "5px" }}>
+                                    <div style={{ fontSize: "1.4rem" }}>{t.icon}</div>
+                                    <div style={{ fontSize: "0.62rem", letterSpacing: "0.08em", fontWeight: tab === t.id ? "700" : "400" }}>{t.label}</div>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+
+</html>
